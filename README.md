@@ -1,0 +1,60 @@
+# Climbing competition site
+
+Static site (HTML/CSS/JS, no build step) on GitHub Pages, backed by Supabase (Postgres, Auth, RLS, Realtime).
+Full design: [PLAN.md](PLAN.md).
+
+| File | Purpose |
+|---|---|
+| `schema.sql` | Tables, grades seed, views, triggers, RLS. Run unchanged in test **and** live projects |
+| `reset.sql` | Clears ticks and routes, sets status back to `setup` (keeps profiles/admin) |
+| `index.html`, `style.css`, `app.js` | The site |
+| `config.js` | **Live** Supabase URL + anon key (`ENV: "live"`) |
+| `config.test.js` | **Test** project config (`ENV: "test"` shows a red TEST banner) |
+
+## Supabase setup (do this for the test project first, then live)
+
+1. Create a project at supabase.com.
+2. **Authentication → Providers → Email**: turn **off** "Confirm email".
+3. **SQL editor**: paste and run `schema.sql`.
+4. **Project settings → API**: copy the Project URL and the `anon` public key into `config.test.js` (test) or `config.js` (live).
+5. Register your own account on the site, then make it admin in the SQL editor:
+   ```sql
+   update public.profiles set is_admin = true
+   where id = (select id from auth.users where email = 'you@example.com');
+   ```
+
+## Run locally against the test project
+
+```bash
+cp config.test.js config.js   # don't commit this change to config.js
+python3 -m http.server 8000   # open http://localhost:8000
+```
+
+Restore the live `config.js` (`git checkout config.js`) before deploying.
+
+## Deploy to GitHub Pages
+
+Push to GitHub, then **Settings → Pages → Deploy from branch → `main` / root**.
+Add the Pages URL under Supabase **Authentication → URL Configuration**.
+
+## Go-live checklist
+
+1. Create the live project and run `schema.sql`.
+2. Register your account on the live site, set `is_admin = true` for it.
+3. Confirm status is `setup`.
+4. `config.js` has the live URL/key and `ENV: "live"`.
+5. Add the Pages URL to the live project's Auth redirect URLs.
+6. Smoke test on a real phone: register, add a route, start, tick, hide/restore. Then run `reset.sql`.
+7. Open the live project the day before the event (free projects pause after ~1 week idle).
+
+## Scoring (enforced in the database views)
+
+Each route is worth 100 points split between everyone who ticked it (100 / climbers). If the setter is the
+only climber of their own route they get 50. Hidden routes contribute nothing; restoring brings everything
+back unchanged. Suggested grades never affect points; the site shows the median per route.
+
+## Optional hardening
+
+Open registration lets anyone with the URL sign up. To require a join code, check it in the `handle_new_user`
+trigger (compare `new.raw_user_meta_data ->> 'join_code'`, raise an exception on mismatch) and add a field to the
+register form.

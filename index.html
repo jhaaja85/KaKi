@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6feb">
+  <meta name="color-scheme" content="light dark">
+  <title>Climbing Competition</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="test-banner" hidden>TEST ENVIRONMENT – not the live event</div>
+
+  <header class="topbar">
+    <div class="topbar-row">
+      <h1>🧗 Climbing Competition</h1>
+      <span id="status-badge" class="badge">…</span>
+    </div>
+    <div class="topbar-row">
+      <div id="auth-area"></div>
+      <div id="admin-controls"></div>
+    </div>
+  </header>
+
+  <main>
+    <div id="setup-error" class="notice" hidden></div>
+
+    <section id="leaderboard-section" aria-labelledby="lb-title">
+      <h2 id="lb-title">Leaderboard</h2>
+      <div id="leaderboard" class="card-box"><p class="muted">Loading…</p></div>
+      <details class="how">
+        <summary>How scoring works</summary>
+        <p>Every route is worth <strong>100 points shared between everyone who has climbed it</strong>:
+        1 climber gets 100, 2 climbers get 50 each, 4 climbers get 25 each… Points on a route fall as more
+        people tick it, so scores change live.</p>
+        <p>If the setter is the only one who has climbed their own route, they get 50 points.
+        The suggested grade and thumbs-up don't affect points.</p>
+      </details>
+    </section>
+
+    <section id="routes-section" aria-labelledby="routes-title">
+      <h2 id="routes-title">Routes</h2>
+
+      <form id="add-route-form" class="card-box add-route" hidden>
+        <h3>Add a route</h3>
+        <div class="row">
+          <label>Route #
+            <input id="add-number" type="number" inputmode="numeric" min="1" step="1" required>
+          </label>
+          <label>Grade
+            <select id="add-grade" required></select>
+          </label>
+          <button type="submit" class="btn primary" id="add-submit">Add</button>
+        </div>
+      </form>
+
+      <div class="filter-bar">
+        <input id="filter" type="search" inputmode="numeric" placeholder="Find route number…" aria-label="Find route by number" autocomplete="off">
+        <label id="hidden-toggle" class="check" hidden>
+          <input type="checkbox" id="show-hidden"> Show hidden routes
+        </label>
+      </div>
+
+      <div id="routes"><p class="muted">Loading…</p></div>
+    </section>
+  </main>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <!-- Login / register -->
+  <dialog id="auth-dialog" class="sheet">
+    <form id="auth-form" method="dialog">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-mode="login" class="tab active">Log in</button>
+        <button type="button" role="tab" data-mode="register" class="tab">Register</button>
+      </div>
+      <label id="name-label" hidden>Your name (shown on the leaderboard)
+        <input id="auth-name" type="text" autocomplete="nickname" maxlength="40">
+      </label>
+      <label>Email
+        <input id="auth-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" required>
+      </label>
+      <label>Password
+        <input id="auth-password" type="password" autocomplete="current-password" minlength="6" required>
+      </label>
+      <p id="auth-msg" class="muted" role="status"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn" id="auth-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="auth-submit">Log in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Tick bottom sheet -->
+  <dialog id="tick-dialog" class="sheet">
+    <form id="tick-form" method="dialog">
+      <h3 id="tick-title">Tick route</h3>
+      <label>Your suggested grade
+        <select id="tick-grade" required></select>
+      </label>
+      <label class="like-toggle">
+        <input type="checkbox" id="tick-liked">
+        <span>👍 I liked this route</span>
+      </label>
+      <div class="sheet-actions">
+        <button type="button" class="btn" id="tick-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="tick-submit">Confirm tick</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js"></script>
+</body>
+</html>
