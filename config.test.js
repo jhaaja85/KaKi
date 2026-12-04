@@ -2,6 +2,6 @@
 // (don't commit that change to config.js). Shows a TEST banner in the UI.
 window.APP_CONFIG = {
   ENV: "test",
-  SUPABASE_URL: "https://YOUR-TEST-PROJECT.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR-TEST-ANON-KEY",
+  SUPABASE_URL: "https://qxffymxvekcctmqekfyb.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_hfC62LH9BeJscCy6j9HdYA_hcMetona",
 };
