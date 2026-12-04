@@ -84,13 +84,27 @@
       <label>Email
         <input id="auth-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" required>
       </label>
-      <label>Password
+      <label id="pw-label">Password
         <input id="auth-password" type="password" autocomplete="current-password" minlength="6" required>
       </label>
+      <button type="button" class="linkbtn" id="forgot" data-action="forgot">Forgot password?</button>
       <p id="auth-msg" class="muted" role="status"></p>
       <div class="sheet-actions">
         <button type="button" class="btn" id="auth-cancel">Cancel</button>
         <button type="submit" class="btn primary" id="auth-submit">Log in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Set a new password (opened from the reset-email link) -->
+  <dialog id="recovery-dialog" class="sheet">
+    <form id="recovery-form" method="dialog">
+      <h3>Choose a new password</h3>
+      <label>New password
+        <input id="recovery-password" type="password" autocomplete="new-password" minlength="6" required>
+      </label>
+      <div class="sheet-actions">
+        <button type="submit" class="btn primary" id="recovery-submit">Save new password</button>
       </div>
     </form>
   </dialog>

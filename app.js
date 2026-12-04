@@ -246,6 +246,7 @@
 
   const actions = {
     'open-auth': () => openAuth('login'),
+    forgot: () => { setAuthMode('reset'); $('#auth-msg').textContent = 'Enter your email and we will send you a link to choose a new password.'; },
     'toggle-lb': () => { state.showAllLb = !state.showAllLb; renderLeaderboard(); },
 
     logout: (btn) => withPending(btn, async () => {
@@ -368,8 +369,11 @@
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mode === mode));
     $('#name-label').hidden = mode !== 'register';
     $('#auth-name').required = mode === 'register';
+    $('#pw-label').hidden = mode === 'reset';
+    $('#auth-password').required = mode !== 'reset';
+    $('#forgot').hidden = mode !== 'login';
     $('#auth-password').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
-    $('#auth-submit').textContent = mode === 'register' ? 'Register' : 'Log in';
+    $('#auth-submit').textContent = { register: 'Register', reset: 'Send reset link', login: 'Log in' }[mode];
   }
   document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => setAuthMode(t.dataset.mode)));
   $('#auth-cancel').onclick = () => $('#auth-dialog').close();
@@ -378,6 +382,12 @@
     const email = $('#auth-email').value.trim();
     const password = $('#auth-password').value;
     withPending($('#auth-submit'), async () => {
+      if (authMode === 'reset') {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+        if (error) throw error;
+        $('#auth-msg').textContent = 'If that email is registered, a reset link is on its way. Check your inbox (and spam).';
+        return;
+      }
       if (authMode === 'register') {
         const display_name = $('#auth-name').value.trim();
         const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name } } });
@@ -391,7 +401,23 @@
     });
   });
 
+  // Opened from the reset-email link: the user is signed in temporarily and must choose a new password.
+  $('#recovery-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    withPending($('#recovery-submit'), async () => {
+      const { error } = await sb.auth.updateUser({ password: $('#recovery-password').value });
+      if (error) throw error;
+      $('#recovery-password').value = '';
+      $('#recovery-dialog').close();
+      toast('Password updated. You are logged in.');
+    });
+  });
+
   sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      setTimeout(() => { if (!$('#recovery-dialog').open) $('#recovery-dialog').showModal(); }, 0);
+      return;
+    }
     if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return;
     state.user = session?.user ?? null;
     state.showHidden = false;
