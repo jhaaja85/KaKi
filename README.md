@@ -59,6 +59,14 @@ only climber of their own route they get 0, 50 (default) or 100 points, as chose
 "setter's points" toggle (`competition.setter_solo_mode`). The admin can permanently delete a hidden route (and its ticks) to free its number. Hidden routes contribute nothing; restoring brings everything
 back unchanged. Suggested grades never affect points; the site shows the median per route.
 
+## Details and export
+
+Tap a route number to see who ticked it (with their suggested grade and thumbs-up), or a climber's name (also the
+setter's) to see their ticks and points. **Export results matrix (CSV)** downloads one row per climber and one
+column per visible route (1 = ticked), plus rank, points, tick counts and points per route. The file uses `;` as
+separator and `,` as decimal mark (Finnish Excel); for English-locale Excel change `CSV_SEP`/`CSV_DECIMAL` in `app.js`.
+Google Sheets detects the separator itself.
+
 ## Forgotten passwords (no email needed)
 
 On the login sheet, **Forgot password?** lets anyone set a new password for an email address, with no email and no

@@ -31,6 +31,7 @@
     <section id="leaderboard-section" aria-labelledby="lb-title">
       <h2 id="lb-title">Leaderboard</h2>
       <div id="leaderboard" class="card-box"><p class="muted">Loading…</p></div>
+      <button class="btn small" data-action="export" id="export-btn" style="margin-top:.5rem">⬇ Export results matrix (CSV)</button>
       <details class="how">
         <summary>How scoring works</summary>
         <p>Every route is worth <strong>100 points shared between everyone who has climbed it</strong>:
@@ -97,6 +98,15 @@
         <button type="submit" class="btn primary" id="auth-submit">Log in</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Route / climber details -->
+  <dialog id="detail-dialog" class="sheet">
+    <h3 id="detail-title"></h3>
+    <div id="detail-body"></div>
+    <div class="sheet-actions" style="margin-top:1rem">
+      <button type="button" class="btn" id="detail-close">Close</button>
+    </div>
   </dialog>
 
   <!-- Tick bottom sheet -->

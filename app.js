@@ -193,7 +193,7 @@
     const top = state.showAllLb ? lb : lb.slice(0, 10);
     const mine = uid && !top.some((r) => r.user_id === uid) ? lb.find((r) => r.user_id === uid) : null;
     const row = (r, cls = '') => `<tr class="${r.user_id === uid ? 'me ' : ''}${cls}">
-      <td>${r.rank}</td><td>${esc(r.display_name)}</td><td class="num">${r.ticks}</td><td class="num">${fmt(r.points)}</td></tr>`;
+      <td>${r.rank}</td><td><button class="namebtn" data-action="show-climber" data-id="${r.user_id}">${esc(r.display_name)}</button></td><td class="num">${r.ticks}</td><td class="num">${fmt(r.points)}</td></tr>`;
     $('#leaderboard').innerHTML = `
       <table class="lb"><thead><tr><th>#</th><th>Climber</th><th class="num">Ticks</th><th class="num">Points</th></tr></thead>
       <tbody>${top.map((r) => row(r)).join('')}${mine ? row(mine, 'pinned') : ''}</tbody></table>
@@ -216,9 +216,9 @@
     const match = (n) => !f || String(n).includes(f);
     const rows = state.routes.filter((r) => match(r.number)).map((r) => `
       <tr>
-        <td class="rnum" data-label="Route">#${r.number}</td>
+        <td class="rnum" data-label="Route"><button class="namebtn" data-action="show-route" data-id="${r.route_id}">#${r.number}</button></td>
         <td data-label="Grade">${esc(r.median_grade || r.suggested_grade)}</td>
-        <td data-label="Setter">${esc(r.setter_name)}</td>
+        <td data-label="Setter"><button class="namebtn" data-action="show-climber" data-id="${r.setter_id}">${esc(r.setter_name)}</button></td>
         <td data-label="Climbers">${r.tick_count}</td>
         <td data-label="Points each">${fmt(r.points)}</td>
         <td data-label="👍">${r.likes}</td>
@@ -243,11 +243,102 @@
       <tbody>${rows.join('')}${hidden.join('')}</tbody></table>`;
   }
 
+
+  // ───────── Details sheet: who ticked a route / what a climber ticked ─────────
+
+  const nameOf = (uid) => state.leaderboard.find((r) => r.user_id === uid)?.display_name || 'Unknown';
+  function openDetail(title, html) {
+    $('#detail-title').textContent = title;
+    $('#detail-body').innerHTML = html;
+    if (!$('#detail-dialog').open) $('#detail-dialog').showModal();
+  }
+  $('#detail-close').onclick = () => $('#detail-dialog').close();
+  const nameBtn = (uid) => `<button class="namebtn" data-action="show-climber" data-id="${uid}">${esc(nameOf(uid))}</button>`;
+
+  async function showRoute(routeId) {
+    const r = state.routes.find((x) => x.route_id === routeId);
+    if (!r) return;
+    openDetail(`Route #${r.number} · ${r.median_grade || r.suggested_grade}`, '<p class="muted">Loading…</p>');
+    await withPending(null, async () => {
+      const { data, error } = await sb.from('ticks').select('user_id,suggested_grade,liked,created_at')
+        .eq('route_id', routeId).order('created_at');
+      if (error) throw error;
+      $('#detail-body').innerHTML = `<p class="muted">Set by ${nameBtn(r.setter_id)} · ${data.length} climber${data.length === 1 ? '' : 's'} · ${fmt(r.points)} points each</p>` +
+        (data.length
+          ? `<ul class="detail-list">${data.map((t) => `<li>${nameBtn(t.user_id)}<span class="muted">${esc(t.suggested_grade)}${t.liked ? ' 👍' : ''}</span></li>`).join('')}</ul>`
+          : '<p>Nobody has ticked this route yet.</p>');
+    });
+  }
+
+  async function showClimber(userId) {
+    const c = state.leaderboard.find((x) => x.user_id === userId);
+    if (!c) return;
+    openDetail(c.display_name, '<p class="muted">Loading…</p>');
+    await withPending(null, async () => {
+      const { data, error } = await sb.from('ticks').select('route_id,suggested_grade,liked').eq('user_id', userId);
+      if (error) throw error;
+      const byId = new Map(state.routes.map((x) => [x.route_id, x]));
+      const rows = data.filter((t) => byId.has(t.route_id))
+        .map((t) => ({ ...t, route: byId.get(t.route_id) })).sort((a, b) => a.route.number - b.route.number);
+      $('#detail-body').innerHTML = `<p class="muted">Rank ${c.rank} · ${fmt(c.points)} points · ${rows.length} tick${rows.length === 1 ? '' : 's'}</p>` +
+        (rows.length
+          ? `<ul class="detail-list">${rows.map((t) => `<li><button class="namebtn" data-action="show-route" data-id="${t.route_id}">Route #${t.route.number}</button>
+              <span class="muted">${esc(t.suggested_grade)}${t.liked ? ' 👍' : ''} · ${fmt(t.route.points)} pts</span></li>`).join('')}</ul>`
+          : '<p>No ticks yet.</p>');
+    });
+  }
+
+  // ───────── Export: climbers x routes matrix (CSV) ─────────
+
+  const CSV_SEP = ';';        // Finnish Excel expects ';' (Google Sheets detects it automatically)
+  const CSV_DECIMAL = ',';    // decimal comma to match; change to '.' for English-locale Excel
+  const csvCell = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;           // stop names being read as spreadsheet formulas
+    return /[;"\n\r,]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const num = (n) => String(Math.round(Number(n) * 100) / 100).replace('.', CSV_DECIMAL);
+
+  async function fetchAllTicks() {            // PostgREST returns at most 1000 rows per request
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from('ticks').select('route_id,user_id').order('id').range(from, from + 999);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 1000) return rows;
+    }
+  }
+
+  async function exportMatrix() {
+    await loadAll();
+    const ticks = await fetchAllTicks();
+    const routes = state.routes;                                   // visible routes, sorted by number
+    const ticked = new Set(ticks.map((t) => t.user_id + ':' + t.route_id));
+    const lines = [['Rank', 'Climber', 'Points', 'Ticks', ...routes.map((r) => '#' + r.number)]];
+    for (const c of state.leaderboard) {
+      lines.push([c.rank, c.display_name, num(c.points), c.ticks,
+        ...routes.map((r) => (ticked.has(c.user_id + ':' + r.route_id) ? 1 : ''))]);
+    }
+    lines.push(['', 'Climbers per route', '', '', ...routes.map((r) => r.tick_count)]);
+    lines.push(['', 'Points each', '', '', ...routes.map((r) => num(r.points))]);
+    const csv = '﻿' + lines.map((l) => l.map(csvCell).join(CSV_SEP)).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `kaki-results-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   // ───────── Actions ─────────
 
   const actions = {
     'open-auth': () => openAuth('login'),
     forgot: () => { setAuthMode('reset'); $('#auth-msg').textContent = 'Enter your email and choose a new password.'; },
+    'show-route': (btn) => showRoute(Number(btn.dataset.id)),
+    'show-climber': (btn) => showClimber(btn.dataset.id),
+    export: (btn) => withPending(btn, exportMatrix),
     'toggle-lb': () => { state.showAllLb = !state.showAllLb; renderLeaderboard(); },
 
     logout: (btn) => withPending(btn, async () => {

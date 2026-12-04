@@ -131,3 +131,10 @@ table.routes td.actions .btns .btn { flex: none; }
 .linkbtn { background: none; border: 0; color: var(--primary); font: inherit; min-height: 44px; padding: 0; margin: -.5rem 0 .5rem; cursor: pointer; text-decoration: underline; }
 .linkbtn[hidden] { display: none; }
 [hidden] { display: none !important; }
+
+.namebtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  min-height: 44px; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.namebtn:hover { text-decoration-color: currentColor; }
+table.routes td.rnum .namebtn { font-weight: 700; min-height: 0; }
+.detail-list { list-style: none; margin: .5rem 0 0; padding: 0; max-height: 50dvh; overflow: auto; }
+.detail-list li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; border-bottom: 1px solid var(--border); }
