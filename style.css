@@ -121,3 +121,9 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .toast { pointer-events: auto; background: #222; color: #fff; padding: .6rem .9rem; border-radius: 10px; display: flex; align-items: center; gap: .75rem; max-width: 92vw; }
 .toast.error { background: var(--danger); color: #fff; }
 .toast button { background: rgba(255, 255, 255, .2); color: inherit; border: 0; border-radius: 8px; min-height: 36px; padding: 0 .7rem; font: inherit; font-weight: 600; }
+
+#solo-setting { margin-top: .75rem; }
+.segmented { display: flex; gap: .5rem; }
+.segmented .btn { flex: 1; padding: .5rem .3rem; }
+.btn { white-space: nowrap; }
+table.routes td.actions .btns .btn { flex: none; }

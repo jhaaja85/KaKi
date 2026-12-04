@@ -14,7 +14,9 @@ create type public.competition_status as enum ('setup', 'running', 'finished');
 
 create table public.competition (
   id     int primary key default 1 check (id = 1),
-  status public.competition_status not null default 'setup'
+  status public.competition_status not null default 'setup',
+  -- Points a setter gets when they are the ONLY climber of their own route.
+  setter_solo_mode text not null default 'half' check (setter_solo_mode in ('none', 'half', 'full'))
 );
 insert into public.competition (id, status) values (1, 'setup');
 
@@ -115,12 +117,14 @@ select r.id                              as route_id,
        coalesce(a.likes, 0)::int         as likes,
        case
          when coalesce(a.n, 0) = 0 then 100.0
-         when a.n = 1 and a.only_user = r.setter_id::text then 50.0
+         when a.n = 1 and a.only_user = r.setter_id::text then
+           case c.setter_solo_mode when 'none' then 0.0 when 'full' then 100.0 else 50.0 end
          else round(100.0 / a.n, 2)
        end::numeric(6, 2)                as points
 from public.routes r
 join public.profiles p on p.id = r.setter_id
 left join agg a on a.route_id = r.id
+cross join public.competition c
 left join public.grades gm on gm.sort_order = a.median_sort
 where not r.hidden;
 
@@ -147,7 +151,7 @@ grant select on public.profiles, public.competition, public.grades,
   to anon, authenticated;
 
 grant update (display_name)         on public.profiles    to authenticated;  -- never is_admin
-grant update (status)               on public.competition to authenticated;  -- RLS: admin only
+grant update (status, setter_solo_mode) on public.competition to authenticated;  -- RLS: admin only
 grant insert (number, suggested_grade, setter_id) on public.routes to authenticated;
 grant update (hidden)               on public.routes      to authenticated;  -- RLS: admin only
 grant insert (route_id, user_id, suggested_grade, liked) on public.ticks to authenticated;

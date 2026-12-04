@@ -23,6 +23,11 @@ Full design: [PLAN.md](PLAN.md).
    where id = (select id from auth.users where email = 'you@example.com');
    ```
 
+## Upgrading an existing project
+
+Projects created before a schema change need the matching file from `migrations/` run once in the SQL editor
+(e.g. `001_setter_solo_mode.sql` for the setter-points toggle). Fresh projects get everything from `schema.sql`.
+
 ## Run locally against the test project
 
 ```bash
@@ -50,7 +55,8 @@ Add the Pages URL under Supabase **Authentication → URL Configuration**.
 ## Scoring (enforced in the database views)
 
 Each route is worth 100 points split between everyone who ticked it (100 / climbers). If the setter is the
-only climber of their own route they get 50. Hidden routes contribute nothing; restoring brings everything
+only climber of their own route they get 0, 50 (default) or 100 points, as chosen by the admin with the
+"setter's points" toggle (`competition.setter_solo_mode`). Hidden routes contribute nothing; restoring brings everything
 back unchanged. Suggested grades never affect points; the site shows the median per route.
 
 ## Optional hardening

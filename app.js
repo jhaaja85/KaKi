@@ -24,7 +24,7 @@
   const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
   const state = {
-    user: null, profile: null, status: null,
+    user: null, profile: null, status: null, soloMode: 'half',
     grades: [], routes: [], hiddenRoutes: [], leaderboard: [], myTicks: new Map(),
     showHidden: false, showAllLb: false, filter: '', gen: 0, loaded: false,
   };
@@ -89,7 +89,7 @@
     const gen = ++state.gen;
     const uid = state.user?.id;
     const q = [
-      sb.from('competition').select('status').eq('id', 1).single(),
+      sb.from('competition').select('status,setter_solo_mode').eq('id', 1).single(),
       sb.from('route_stats').select('*').order('number'),
       sb.from('leaderboard').select('*').order('rank').order('display_name'),
       uid ? sb.from('ticks').select('route_id,suggested_grade,liked').eq('user_id', uid) : Promise.resolve({ data: [] }),
@@ -103,6 +103,7 @@
     if (failed) throw failed.error;
     if (gen !== state.gen) return; // a newer load superseded this one
     state.status = res[0].data.status;
+    state.soloMode = res[0].data.setter_solo_mode;
     state.routes = res[1].data;
     state.leaderboard = res[2].data;
     state.myTicks = new Map(res[3].data.map((t) => [t.route_id, t]));
@@ -141,6 +142,7 @@
 
   function render() {
     renderHeader();
+    renderSolo();
     renderLeaderboard();
     renderRoutes();
   }
@@ -166,6 +168,22 @@
 
     $('#add-route-form').hidden = !state.user || state.status === 'finished';
     $('#hidden-toggle').hidden = !isAdmin();
+  }
+
+  const SOLO_LABELS = { none: 'No points', half: '50 points', full: 'Full points' };
+  const SOLO_TEXT = {
+    none: 'a setter who is the only one to have climbed their own route gets 0 points.',
+    half: 'a setter who is the only one to have climbed their own route gets 50 points.',
+    full: 'a setter who is the only one to have climbed their own route gets the full 100 points.',
+  };
+  function renderSolo() {
+    $('#solo-text').textContent = 'Setters: ' + SOLO_TEXT[state.soloMode];
+    const box = $('#solo-setting');
+    box.hidden = !isAdmin();
+    if (!isAdmin()) return;
+    box.innerHTML = `<h3>Setter's points on a route nobody else has climbed</h3>
+      <div class="segmented" role="group">${Object.keys(SOLO_LABELS).map((m) =>
+        `<button class="btn${m === state.soloMode ? ' primary' : ''}" data-action="set-solo" data-mode="${m}" aria-pressed="${m === state.soloMode}">${SOLO_LABELS[m]}</button>`).join('')}</div>`;
   }
 
   function renderLeaderboard() {
@@ -243,6 +261,17 @@
         const { data, error } = await sb.from('competition').update({ status }).eq('id', 1).select();
         if (error) throw error;
         if (!data.length) throw new Error('Only the admin can change the competition status.');
+        await loadAll();
+      });
+    },
+
+    'set-solo': (btn) => {
+      const setter_solo_mode = btn.dataset.mode;
+      if (setter_solo_mode === state.soloMode) return;
+      return withPending(btn, async () => {
+        const { data, error } = await sb.from('competition').update({ setter_solo_mode }).eq('id', 1).select();
+        if (error) throw error;
+        if (!data.length) throw new Error('Only the admin can change this setting.');
         await loadAll();
       });
     },
