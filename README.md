@@ -26,7 +26,7 @@ Full design: [PLAN.md](PLAN.md).
 ## Upgrading an existing project
 
 Projects created before a schema change need the matching file from `migrations/` run once in the SQL editor
-(e.g. `001_setter_solo_mode.sql` for the setter-points toggle). Fresh projects get everything from `schema.sql`.
+(`001_setter_solo_mode.sql` for the setter-points toggle, `002_password_reset.sql` for password reset). Fresh projects get everything from `schema.sql`.
 
 ## Run locally against the test project
 
@@ -58,6 +58,19 @@ Each route is worth 100 points split between everyone who ticked it (100 / climb
 only climber of their own route they get 0, 50 (default) or 100 points, as chosen by the admin with the
 "setter's points" toggle (`competition.setter_solo_mode`). Hidden routes contribute nothing; restoring brings everything
 back unchanged. Suggested grades never affect points; the site shows the median per route.
+
+## Forgotten passwords (no email needed)
+
+On the login sheet, **Forgot password?** lets anyone set a new password for an email address, with no email and no
+admin. This is deliberately lightweight, so anyone who knows another climber's email could change their password.
+To add a guard, set a club code (announce it at the venue); the reset form then requires it:
+
+```sql
+insert into public.app_secrets values ('reset_code', 'my-club-code')
+  on conflict (key) do update set value = excluded.value;
+-- to turn the guard off again:
+delete from public.app_secrets where key = 'reset_code';
+```
 
 ## Optional hardening
 
