@@ -230,7 +230,8 @@
         <td class="rnum" data-label="Route">#${r.number} <small>(hidden)</small></td>
         <td data-label="Grade">${esc(r.suggested_grade)}</td>
         <td data-label="Setter"></td><td data-label="Climbers"></td><td data-label="Points each"></td><td data-label="👍"></td>
-        <td class="actions"><button class="btn" data-action="restore" data-id="${r.id}">Restore</button></td>
+        <td class="actions"><div class="btns"><button class="btn" data-action="restore" data-id="${r.id}">Restore</button>
+          <button class="btn danger" data-action="delete" data-id="${r.id}" data-number="${r.number}">Delete</button></div></td>
       </tr>`);
     if (!state.loaded) return;
     if (!rows.length && !hidden.length) {
@@ -289,6 +290,16 @@
     hide: (btn) => {
       if (!confirm(`Hide route #${btn.dataset.number}? This removes the route and its points from the leaderboard. You can restore it later.`)) return;
       return setHidden(btn, Number(btn.dataset.id), true);
+    },
+    delete: (btn) => {
+      if (!confirm(`Permanently delete hidden route #${btn.dataset.number}? Its ticks are deleted too and this cannot be undone. The number can then be used again.`)) return;
+      return withPending(btn, async () => {
+        const { data, error } = await sb.from('routes').delete().eq('id', Number(btn.dataset.id)).select();
+        if (error) throw error;
+        if (!data.length) throw new Error('Only the admin can delete hidden routes.');
+        toast(`Route #${btn.dataset.number} deleted.`);
+        await loadAll();
+      });
     },
     restore: (btn) => setHidden(btn, Number(btn.dataset.id), false),
   };

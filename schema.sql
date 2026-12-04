@@ -41,7 +41,7 @@ create table public.routes (
 
 create table public.ticks (
   id              bigint generated always as identity primary key,
-  route_id        bigint not null references public.routes (id),
+  route_id        bigint not null references public.routes (id) on delete cascade,
   user_id         uuid   not null references public.profiles (id),
   suggested_grade text   not null references public.grades (grade),
   liked           boolean not null default false,
@@ -157,7 +157,7 @@ grant update (hidden)               on public.routes      to authenticated;  -- 
 grant insert (route_id, user_id, suggested_grade, liked) on public.ticks to authenticated;
 grant update (suggested_grade, liked) on public.ticks     to authenticated;
 grant delete                        on public.ticks       to authenticated;
--- No DELETE on routes for anyone.
+grant delete                        on public.routes      to authenticated;  -- RLS: admin, hidden routes only
 
 -- ───────────────────────── Row-level security ─────────────────────────
 
@@ -183,6 +183,9 @@ create policy routes_insert on public.routes for insert to authenticated
   with check (setter_id = auth.uid() and not hidden and public.competition_status() <> 'finished');
 create policy routes_admin_update on public.routes for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
+
+create policy routes_admin_delete on public.routes for delete to authenticated
+  using (public.is_admin() and hidden);   -- deleting also removes the route's ticks (cascade)
 
 create policy ticks_read on public.ticks for select to anon, authenticated using (true);
 create policy ticks_insert on public.ticks for insert to authenticated

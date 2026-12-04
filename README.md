@@ -26,7 +26,7 @@ Full design: [PLAN.md](PLAN.md).
 ## Upgrading an existing project
 
 Projects created before a schema change need the matching file from `migrations/` run once in the SQL editor
-(`001_setter_solo_mode.sql` for the setter-points toggle, `002_password_reset.sql` for password reset). Fresh projects get everything from `schema.sql`.
+(`001_setter_solo_mode.sql` for the setter-points toggle, `002_password_reset.sql` for password reset, `003_delete_hidden_routes.sql` for deleting hidden routes). Fresh projects get everything from `schema.sql`.
 
 ## Run locally against the test project
 
@@ -56,7 +56,7 @@ Add the Pages URL under Supabase **Authentication → URL Configuration**.
 
 Each route is worth 100 points split between everyone who ticked it (100 / climbers). If the setter is the
 only climber of their own route they get 0, 50 (default) or 100 points, as chosen by the admin with the
-"setter's points" toggle (`competition.setter_solo_mode`). Hidden routes contribute nothing; restoring brings everything
+"setter's points" toggle (`competition.setter_solo_mode`). The admin can permanently delete a hidden route (and its ticks) to free its number. Hidden routes contribute nothing; restoring brings everything
 back unchanged. Suggested grades never affect points; the site shows the median per route.
 
 ## Forgotten passwords (no email needed)
