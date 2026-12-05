@@ -16,7 +16,9 @@ create table public.competition (
   id     int primary key default 1 check (id = 1),
   status public.competition_status not null default 'setup',
   -- Points a setter gets when they are the ONLY climber of their own route.
-  setter_solo_mode text not null default 'half' check (setter_solo_mode in ('none', 'half', 'full'))
+  setter_solo_mode text not null default 'half' check (setter_solo_mode in ('none', 'half', 'full')),
+  -- When false, players cannot see scores (leaderboard, points, who ticked what); the admin always can.
+  scores_visible boolean not null default true
 );
 insert into public.competition (id, status) values (1, 'setup');
 
@@ -62,6 +64,12 @@ language sql stable security definer set search_path = public as $$
   select status from public.competition where id = 1;
 $$;
 
+-- True when this caller may see scores: always for the admin, otherwise only while the admin has scores switched on.
+create function public.can_see_scores() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() or coalesce((select scores_visible from public.competition where id = 1), true);
+$$;
+
 -- Auto-create a profile on signup.
 create function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -95,8 +103,9 @@ create trigger routes_hidden_at
 
 -- ───────────────────────── Views (computed, never stored) ─────────────────────────
 
--- Visible routes only. points = what each current ticker earns on this route.
-create view public.route_stats with (security_invoker = true) as
+-- route_stats_raw: unmasked numbers, internal only (never granted to API roles). It runs with the view owner's
+-- rights so it counts ALL ticks regardless of row-level security. Visible routes only.
+create view public.route_stats_raw as
 with agg as (
   select t.route_id,
          count(*)                                              as n,
@@ -128,22 +137,41 @@ cross join public.competition c
 left join public.grades gm on gm.sort_order = a.median_sort
 where not r.hidden;
 
--- Ticks on hidden routes drop out because route_stats excludes them. Ties share a rank.
-create view public.leaderboard with (security_invoker = true) as
-select p.id            as user_id,
-       p.display_name,
-       coalesce(sum(rs.points), 0)::numeric(10, 2) as points,
-       count(rs.route_id)::int                     as ticks,
-       rank() over (order by coalesce(sum(rs.points), 0) desc)::int as rank
-from public.profiles p
-left join public.ticks t         on t.user_id = p.id
-left join public.route_stats rs  on rs.route_id = t.route_id
-group by p.id, p.display_name;
+-- route_stats: what the site reads. Counts, likes, points and the median grade are NULL for players while the
+-- admin has scores hidden. (Also a definer view on purpose: the masking happens here, not in client code.)
+create view public.route_stats as
+select raw.route_id, raw.number, raw.suggested_grade,
+       case when s.v then raw.median_grade end as median_grade,
+       raw.setter_id, raw.setter_name,
+       case when s.v then raw.tick_count end   as tick_count,
+       case when s.v then raw.likes end        as likes,
+       case when s.v then raw.points end       as points
+from public.route_stats_raw raw
+cross join (select public.can_see_scores() as v) s;
+
+-- Ticks on hidden routes drop out because route_stats_raw excludes them. Ties share a rank.
+-- points / ticks / rank are NULL for players while scores are hidden.
+create view public.leaderboard as
+with totals as (
+  select p.id as user_id, p.display_name,
+         coalesce(sum(rs.points), 0)::numeric(10, 2) as points,
+         count(rs.route_id)::int                     as ticks
+  from public.profiles p
+  left join public.ticks t             on t.user_id = p.id
+  left join public.route_stats_raw rs  on rs.route_id = t.route_id
+  group by p.id, p.display_name
+)
+select t.user_id, t.display_name,
+       case when s.v then t.points end as points,
+       case when s.v then t.ticks end  as ticks,
+       case when s.v then rank() over (order by t.points desc)::int end as rank
+from totals t
+cross join (select public.can_see_scores() as v) s;
 
 -- ───────────────────────── Privileges (least privilege) ─────────────────────────
 
 revoke all on public.profiles, public.competition, public.grades,
-              public.routes, public.ticks, public.route_stats, public.leaderboard
+              public.routes, public.ticks, public.route_stats, public.route_stats_raw, public.leaderboard
   from anon, authenticated;
 
 grant select on public.profiles, public.competition, public.grades,
@@ -151,7 +179,7 @@ grant select on public.profiles, public.competition, public.grades,
   to anon, authenticated;
 
 grant update (display_name)         on public.profiles    to authenticated;  -- never is_admin
-grant update (status, setter_solo_mode) on public.competition to authenticated;  -- RLS: admin only
+grant update (status, setter_solo_mode, scores_visible) on public.competition to authenticated;  -- RLS: admin only
 grant insert (number, suggested_grade, setter_id) on public.routes to authenticated;
 grant update (hidden)               on public.routes      to authenticated;  -- RLS: admin only
 grant insert (route_id, user_id, suggested_grade, liked) on public.ticks to authenticated;
@@ -187,7 +215,9 @@ create policy routes_admin_update on public.routes for update to authenticated
 create policy routes_admin_delete on public.routes for delete to authenticated
   using (public.is_admin() and hidden);   -- deleting also removes the route's ticks (cascade)
 
-create policy ticks_read on public.ticks for select to anon, authenticated using (true);
+-- Players see everyone's ticks only while scores are visible; they always see their own.
+create policy ticks_read on public.ticks for select to anon, authenticated
+  using (user_id = auth.uid() or public.can_see_scores());
 create policy ticks_insert on public.ticks for insert to authenticated
   with check (
     user_id = auth.uid()

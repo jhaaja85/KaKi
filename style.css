@@ -126,7 +126,8 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .segmented { display: flex; gap: .5rem; }
 .segmented .btn { flex: 1; padding: .5rem .3rem; }
 .btn { white-space: nowrap; }
-table.routes td.actions .btns .btn { flex: none; }
+table.routes td.actions .btns .btn { flex: 1 1 auto; width: auto; }
+@media (min-width: 720px) { table.routes td.actions .btns .btn { flex: none; } }
 
 .linkbtn { background: none; border: 0; color: var(--primary); font: inherit; min-height: 44px; padding: 0; margin: -.5rem 0 .5rem; cursor: pointer; text-decoration: underline; }
 .linkbtn[hidden] { display: none; }

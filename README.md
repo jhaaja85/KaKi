@@ -26,7 +26,7 @@ Full design: [PLAN.md](PLAN.md).
 ## Upgrading an existing project
 
 Projects created before a schema change need the matching file from `migrations/` run once in the SQL editor
-(`001_setter_solo_mode.sql` for the setter-points toggle, `002_password_reset.sql` for password reset, `003_delete_hidden_routes.sql` for deleting hidden routes). Fresh projects get everything from `schema.sql`.
+(`001_setter_solo_mode.sql` for the setter-points toggle, `002_password_reset.sql` for password reset, `003_delete_hidden_routes.sql` for deleting hidden routes, `004_scores_visibility.sql` for the show/hide scores setting). Fresh projects get everything from `schema.sql`.
 
 ## Run locally against the test project
 
@@ -58,6 +58,13 @@ Each route is worth 100 points split between everyone who ticked it (100 / climb
 only climber of their own route they get 0, 50 (default) or 100 points, as chosen by the admin with the
 "setter's points" toggle (`competition.setter_solo_mode`). The admin can permanently delete a hidden route (and its ticks) to free its number. Hidden routes contribute nothing; restoring brings everything
 back unchanged. Suggested grades never affect points; the site shows the median per route.
+
+## Showing or hiding live scores
+
+The admin card (under the leaderboard) has a **Live scores for players: Visible / Hidden** switch. While hidden,
+players see no leaderboard, points, climber counts or other people's ticks (they still see their own ticks), and
+the export is admin-only. This is enforced in the database, not only on the page; the admin always sees everything.
+Switch it back to Visible to reveal the standings.
 
 ## Details and export
 

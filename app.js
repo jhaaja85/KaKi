@@ -24,12 +24,13 @@
   const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
   const state = {
-    user: null, profile: null, status: null, soloMode: 'half',
+    user: null, profile: null, status: null, soloMode: 'half', scoresVisible: true,
     grades: [], routes: [], hiddenRoutes: [], leaderboard: [], myTicks: new Map(),
     showHidden: false, showAllLb: false, filter: '', gen: 0, loaded: false,
   };
   const isAdmin = () => !!state.profile?.is_admin;
   const running = () => state.status === 'running';
+  const canSee = () => state.scoresVisible || isAdmin();   // the database enforces this; the page just mirrors it
 
   // ───────── UI helpers ─────────
 
@@ -89,7 +90,7 @@
     const gen = ++state.gen;
     const uid = state.user?.id;
     const q = [
-      sb.from('competition').select('status,setter_solo_mode').eq('id', 1).single(),
+      sb.from('competition').select('*').eq('id', 1).single(),
       sb.from('route_stats').select('*').order('number'),
       sb.from('leaderboard').select('*').order('rank').order('display_name'),
       uid ? sb.from('ticks').select('route_id,suggested_grade,liked').eq('user_id', uid) : Promise.resolve({ data: [] }),
@@ -104,6 +105,7 @@
     if (gen !== state.gen) return; // a newer load superseded this one
     state.status = res[0].data.status;
     state.soloMode = res[0].data.setter_solo_mode;
+    state.scoresVisible = res[0].data.scores_visible !== false;
     state.routes = res[1].data;
     state.leaderboard = res[2].data;
     state.myTicks = new Map(res[3].data.map((t) => [t.route_id, t]));
@@ -181,14 +183,24 @@
     const box = $('#solo-setting');
     box.hidden = !isAdmin();
     if (!isAdmin()) return;
-    box.innerHTML = `<h3>Setter's points on a route nobody else has climbed</h3>
-      <div class="segmented" role="group">${Object.keys(SOLO_LABELS).map((m) =>
-        `<button class="btn${m === state.soloMode ? ' primary' : ''}" data-action="set-solo" data-mode="${m}" aria-pressed="${m === state.soloMode}">${SOLO_LABELS[m]}</button>`).join('')}</div>`;
+    const seg = (items, current, action, attr) => `<div class="segmented" role="group">${items.map(([v, label]) =>
+      `<button class="btn${v === current ? ' primary' : ''}" data-action="${action}" data-${attr}="${v}" aria-pressed="${v === current}">${label}</button>`).join('')}</div>`;
+    box.innerHTML = `<h3>Live scores for players</h3>
+      ${seg([['show', 'Visible'], ['hide', 'Hidden']], state.scoresVisible ? 'show' : 'hide', 'set-scores', 'mode')}
+      <p class="muted">${state.scoresVisible ? 'Everyone can see the leaderboard, points and who ticked what.'
+        : 'Players see no scores, points or other climbers\' ticks (only their own). You, the admin, still see everything.'}</p>
+      <h3 style="margin-top:1rem">Setter's points on a route nobody else has climbed</h3>
+      ${seg(Object.entries(SOLO_LABELS), state.soloMode, 'set-solo', 'mode')}`;
   }
 
   function renderLeaderboard() {
     const lb = state.leaderboard;
     const uid = state.user?.id;
+    $('#export-btn').hidden = !canSee();
+    if (!canSee()) {
+      $('#leaderboard').innerHTML = '<p class="muted">🙈 Scores are hidden by the organiser for now. Keep climbing — they will be revealed later!</p>';
+      return;
+    }
     if (!lb.length) { $('#leaderboard').innerHTML = '<p class="muted">No one has registered yet.</p>'; return; }
     const top = state.showAllLb ? lb : lb.slice(0, 10);
     const mine = uid && !top.some((r) => r.user_id === uid) ? lb.find((r) => r.user_id === uid) : null;
@@ -216,12 +228,12 @@
     const match = (n) => !f || String(n).includes(f);
     const rows = state.routes.filter((r) => match(r.number)).map((r) => `
       <tr>
-        <td class="rnum" data-label="Route"><button class="namebtn" data-action="show-route" data-id="${r.route_id}">#${r.number}</button></td>
+        <td class="rnum" data-label="Route">${canSee() ? `<button class="namebtn" data-action="show-route" data-id="${r.route_id}">#${r.number}</button>` : `#${r.number}`}</td>
         <td data-label="Grade">${esc(r.median_grade || r.suggested_grade)}</td>
-        <td data-label="Setter"><button class="namebtn" data-action="show-climber" data-id="${r.setter_id}">${esc(r.setter_name)}</button></td>
-        <td data-label="Climbers">${r.tick_count}</td>
+        <td data-label="Setter">${canSee() ? `<button class="namebtn" data-action="show-climber" data-id="${r.setter_id}">${esc(r.setter_name)}</button>` : esc(r.setter_name)}</td>
+        ${canSee() ? `<td data-label="Climbers">${r.tick_count}</td>
         <td data-label="Points each">${fmt(r.points)}</td>
-        <td data-label="👍">${r.likes}</td>
+        <td data-label="👍">${r.likes}</td>` : ''}
         <td class="actions">${actionCell(r)}${isAdmin()
           ? `<div class="btns" style="margin-top:.4rem"><button class="btn small danger" data-action="hide" data-id="${r.route_id}" data-number="${r.number}">Hide</button></div>` : ''}</td>
       </tr>`);
@@ -239,7 +251,7 @@
       return;
     }
     $('#routes').innerHTML = `<table class="routes">
-      <thead><tr><th>Route</th><th>Grade</th><th>Setter</th><th>Climbers</th><th>Points each</th><th>👍</th><th></th></tr></thead>
+      <thead><tr><th>Route</th><th>Grade</th><th>Setter</th>${canSee() ? '<th>Climbers</th><th>Points each</th><th>👍</th>' : ''}<th></th></tr></thead>
       <tbody>${rows.join('')}${hidden.join('')}</tbody></table>`;
   }
 
@@ -257,7 +269,7 @@
 
   async function showRoute(routeId) {
     const r = state.routes.find((x) => x.route_id === routeId);
-    if (!r) return;
+    if (!r || !canSee()) return;
     openDetail(`Route #${r.number} · ${r.median_grade || r.suggested_grade}`, '<p class="muted">Loading…</p>');
     await withPending(null, async () => {
       const { data, error } = await sb.from('ticks').select('user_id,suggested_grade,liked,created_at')
@@ -272,7 +284,7 @@
 
   async function showClimber(userId) {
     const c = state.leaderboard.find((x) => x.user_id === userId);
-    if (!c) return;
+    if (!c || !canSee()) return;
     openDetail(c.display_name, '<p class="muted">Loading…</p>');
     await withPending(null, async () => {
       const { data, error } = await sb.from('ticks').select('route_id,suggested_grade,liked').eq('user_id', userId);
@@ -336,6 +348,17 @@
   const actions = {
     'open-auth': () => openAuth('login'),
     forgot: () => { setAuthMode('reset'); $('#auth-msg').textContent = 'Enter your email and choose a new password.'; },
+    'set-scores': (btn) => {
+      const scores_visible = btn.dataset.mode === 'show';
+      if (scores_visible === state.scoresVisible) return;
+      if (!scores_visible && !confirm('Hide scores from players? They will see no leaderboard, points or other climbers\' ticks until you show them again.')) return;
+      return withPending(btn, async () => {
+        const { data, error } = await sb.from('competition').update({ scores_visible }).eq('id', 1).select();
+        if (error) throw error;
+        if (!data.length) throw new Error('Only the admin can change this setting.');
+        await loadAll();
+      });
+    },
     'show-route': (btn) => showRoute(Number(btn.dataset.id)),
     'show-climber': (btn) => showClimber(btn.dataset.id),
     export: (btn) => withPending(btn, exportMatrix),
