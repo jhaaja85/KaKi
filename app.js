@@ -241,7 +241,7 @@
       <tr class="hidden-route">
         <td class="rnum" data-label="Route">#${r.number} <small>(hidden)</small></td>
         <td data-label="Grade">${esc(r.suggested_grade)}</td>
-        <td data-label="Setter"></td><td data-label="Climbers"></td><td data-label="Points each"></td><td data-label="👍"></td>
+        <td data-label="Setter">${esc(nameOf(r.setter_id))}</td><td data-label="Climbers"></td><td data-label="Points each"></td><td data-label="👍"></td>
         <td class="actions"><div class="btns"><button class="btn" data-action="restore" data-id="${r.id}">Restore</button>
           <button class="btn danger" data-action="delete" data-id="${r.id}" data-number="${r.number}">Delete</button></div></td>
       </tr>`);
