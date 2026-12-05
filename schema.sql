@@ -35,7 +35,7 @@ create table public.routes (
   id              bigint generated always as identity primary key,
   number          int  not null unique check (number > 0),   -- unique across hidden routes too
   suggested_grade text not null references public.grades (grade),
-  setter_id       uuid not null references public.profiles (id),
+  setter_id       uuid references public.profiles (id),      -- NULL = unknown setter (anyone can claim it)
   hidden          boolean not null default false,
   hidden_at       timestamptz,
   created_at      timestamptz not null default now()
@@ -131,7 +131,7 @@ select r.id                              as route_id,
          else round(100.0 / a.n, 2)
        end::numeric(6, 2)                as points
 from public.routes r
-join public.profiles p on p.id = r.setter_id
+left join public.profiles p on p.id = r.setter_id
 left join agg a on a.route_id = r.id
 cross join public.competition c
 left join public.grades gm on gm.sort_order = a.median_sort
@@ -181,7 +181,7 @@ grant select on public.profiles, public.competition, public.grades,
 grant update (display_name)         on public.profiles    to authenticated;  -- never is_admin
 grant update (status, setter_solo_mode, scores_visible) on public.competition to authenticated;  -- RLS: admin only
 grant insert (number, suggested_grade, setter_id) on public.routes to authenticated;
-grant update (hidden)               on public.routes      to authenticated;  -- RLS: admin only
+grant update (hidden, setter_id)    on public.routes      to authenticated;  -- RLS: admin only (players claim via claim_route())
 grant insert (route_id, user_id, suggested_grade, liked) on public.ticks to authenticated;
 grant update (suggested_grade, liked) on public.ticks     to authenticated;
 grant delete                        on public.ticks       to authenticated;
@@ -209,6 +209,9 @@ create policy routes_read on public.routes for select to anon, authenticated
   using (not hidden or public.is_admin());
 create policy routes_insert on public.routes for insert to authenticated
   with check (setter_id = auth.uid() and not hidden and public.competition_status() <> 'finished');
+-- Admin may also add routes with an unknown (NULL) setter, or for anyone.
+create policy routes_admin_insert on public.routes for insert to authenticated
+  with check (public.is_admin() and not hidden and public.competition_status() <> 'finished');
 create policy routes_admin_update on public.routes for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
@@ -268,6 +271,26 @@ end;
 $$;
 revoke all on function public.reset_password(text, text, text) from public;
 grant execute on function public.reset_password(text, text, text) to anon, authenticated;
+
+-- A logged-in player claims a route whose setter is unknown. First claim wins; nothing else about the route can change.
+create function public.claim_route(p_route_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Log in to claim a route';
+  end if;
+  if public.competition_status() = 'finished' then
+    raise exception 'The competition has finished';
+  end if;
+  update public.routes set setter_id = auth.uid()
+   where id = p_route_id and setter_id is null and not hidden;
+  if not found then
+    raise exception 'This route is not available to claim';
+  end if;
+end;
+$$;
+revoke all on function public.claim_route(bigint) from public;
+grant execute on function public.claim_route(bigint) to authenticated;
 
 -- ───────────────────────── Realtime ─────────────────────────
 

@@ -139,3 +139,5 @@ table.routes td.actions .btns .btn { flex: 1 1 auto; width: auto; }
 table.routes td.rnum .namebtn { font-weight: 700; min-height: 0; }
 .detail-list { list-style: none; margin: .5rem 0 0; padding: 0; max-height: 50dvh; overflow: auto; }
 .detail-list li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; border-bottom: 1px solid var(--border); }
+
+.setter { display: inline-flex; gap: .5rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }

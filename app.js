@@ -170,6 +170,7 @@
 
     $('#add-route-form').hidden = !state.user || state.status === 'finished';
     $('#hidden-toggle').hidden = !isAdmin();
+    $('#unknown-wrap').hidden = !isAdmin();
   }
 
   const SOLO_LABELS = { none: 'No points', half: '50 points', full: 'Full points' };
@@ -212,6 +213,15 @@
       ${lb.length > 10 ? `<button class="btn small" data-action="toggle-lb" style="margin-top:.5rem">${state.showAllLb ? 'Show top 10' : `Show all (${lb.length})`}</button>` : ''}`;
   }
 
+  function setterCell(r) {
+    if (r.setter_id) {
+      return canSee() ? `<button class="namebtn" data-action="show-climber" data-id="${r.setter_id}">${esc(r.setter_name)}</button>` : esc(r.setter_name);
+    }
+    const canClaim = state.user && state.status !== 'finished';
+    return `<span class="setter"><span class="muted">Unknown</span>${canClaim
+      ? `<button class="btn small" data-action="claim" data-id="${r.route_id}" data-number="${r.number}">I set this</button>` : ''}</span>`;
+  }
+
   function actionCell(r) {
     if (!state.user) return '<button class="btn" data-action="open-auth">Register to tick</button>';
     const t = state.myTicks.get(r.route_id);
@@ -230,12 +240,13 @@
       <tr>
         <td class="rnum" data-label="Route">${canSee() ? `<button class="namebtn" data-action="show-route" data-id="${r.route_id}">#${r.number}</button>` : `#${r.number}`}</td>
         <td data-label="Grade">${esc(r.median_grade || r.suggested_grade)}</td>
-        <td data-label="Setter">${canSee() ? `<button class="namebtn" data-action="show-climber" data-id="${r.setter_id}">${esc(r.setter_name)}</button>` : esc(r.setter_name)}</td>
+        <td data-label="Setter">${setterCell(r)}</td>
         ${canSee() ? `<td data-label="Climbers">${r.tick_count}</td>
         <td data-label="Points each">${fmt(r.points)}</td>
         <td data-label="👍">${r.likes}</td>` : ''}
         <td class="actions">${actionCell(r)}${isAdmin()
-          ? `<div class="btns" style="margin-top:.4rem"><button class="btn small danger" data-action="hide" data-id="${r.route_id}" data-number="${r.number}">Hide</button></div>` : ''}</td>
+          ? `<div class="btns" style="margin-top:.4rem"><button class="btn small danger" data-action="hide" data-id="${r.route_id}" data-number="${r.number}">Hide</button>${r.setter_id
+            ? `<button class="btn small" data-action="clear-setter" data-id="${r.route_id}" data-number="${r.number}">Unknown setter</button>` : ''}</div>` : ''}</td>
       </tr>`);
     const hidden = (isAdmin() && state.showHidden ? state.hiddenRoutes : []).filter((r) => match(r.number)).map((r) => `
       <tr class="hidden-route">
@@ -275,7 +286,7 @@
       const { data, error } = await sb.from('ticks').select('user_id,suggested_grade,liked,created_at')
         .eq('route_id', routeId).order('created_at');
       if (error) throw error;
-      $('#detail-body').innerHTML = `<p class="muted">Set by ${nameBtn(r.setter_id)} · ${data.length} climber${data.length === 1 ? '' : 's'} · ${fmt(r.points)} points each</p>` +
+      $('#detail-body').innerHTML = `<p class="muted">Set by ${r.setter_id ? nameBtn(r.setter_id) : 'unknown'} · ${data.length} climber${data.length === 1 ? '' : 's'} · ${fmt(r.points)} points each</p>` +
         (data.length
           ? `<ul class="detail-list">${data.map((t) => `<li>${nameBtn(t.user_id)}<span class="muted">${esc(t.suggested_grade)}${t.liked ? ' 👍' : ''}</span></li>`).join('')}</ul>`
           : '<p>Nobody has ticked this route yet.</p>');
@@ -356,6 +367,24 @@
         const { data, error } = await sb.from('competition').update({ scores_visible }).eq('id', 1).select();
         if (error) throw error;
         if (!data.length) throw new Error('Only the admin can change this setting.');
+        await loadAll();
+      });
+    },
+    claim: (btn) => {
+      if (!confirm(`Claim route #${btn.dataset.number} as yours? You become its setter (if you are the only climber of it you get the setter's solo points).`)) return;
+      return withPending(btn, async () => {
+        const { error } = await sb.rpc('claim_route', { p_route_id: Number(btn.dataset.id) });
+        if (error) throw error;
+        toast(`Route #${btn.dataset.number} is now yours.`);
+        await loadAll();
+      });
+    },
+    'clear-setter': (btn) => {
+      if (!confirm(`Make the setter of route #${btn.dataset.number} unknown again? Anyone can then claim it.`)) return;
+      return withPending(btn, async () => {
+        const { data, error } = await sb.from('routes').update({ setter_id: null }).eq('id', Number(btn.dataset.id)).select();
+        if (error) throw error;
+        if (!data.length) throw new Error('Only the admin can change a route\'s setter.');
         await loadAll();
       });
     },
@@ -444,8 +473,9 @@
     const number = parseInt($('#add-number').value, 10);
     if (!(number > 0)) return toast('Enter a route number.', { error: true });
     withPending($('#add-submit'), async () => {
+      const unknown = isAdmin() && $('#add-unknown').checked;
       const { error } = await sb.from('routes')
-        .insert({ number, suggested_grade: $('#add-grade').value, setter_id: state.user.id });
+        .insert({ number, suggested_grade: $('#add-grade').value, setter_id: unknown ? null : state.user.id });
       if (error?.code === '23505') {
         toast(`Route #${number} already exists (it may be hidden by the admin).`, { error: true });
         return;

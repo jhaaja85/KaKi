@@ -26,7 +26,7 @@ Full design: [PLAN.md](PLAN.md).
 ## Upgrading an existing project
 
 Projects created before a schema change need the matching file from `migrations/` run once in the SQL editor
-(`001_setter_solo_mode.sql` for the setter-points toggle, `002_password_reset.sql` for password reset, `003_delete_hidden_routes.sql` for deleting hidden routes, `004_scores_visibility.sql` for the show/hide scores setting). Fresh projects get everything from `schema.sql`.
+(`001_setter_solo_mode.sql` for the setter-points toggle, `002_password_reset.sql` for password reset, `003_delete_hidden_routes.sql` for deleting hidden routes, `004_scores_visibility.sql` for the show/hide scores setting, `005_unknown_setter_claim.sql` for unknown-setter routes). Fresh projects get everything from `schema.sql`.
 
 ## Run locally against the test project
 
@@ -65,6 +65,13 @@ The admin card (under the leaderboard) has a **Live scores for players: Visible 
 players see no leaderboard, points, climber counts or other people's ticks (they still see their own ticks), and
 the export is admin-only. This is enforced in the database, not only on the page; the admin always sees everything.
 Switch it back to Visible to reveal the standings.
+
+## Unknown setters and claiming
+
+When adding a route the admin can tick **Setter unknown**. The route shows "Unknown" in the Setter column and any
+logged-in player can tap **I set this** to claim it (first claim wins; not possible once the competition is finished).
+An unclaimed route has no setter, so a solo climber of it earns the full 100 points. The admin can reset a claimed
+route to unknown with the **Unknown setter** button, e.g. after a mistaken claim.
 
 ## Details and export
 
